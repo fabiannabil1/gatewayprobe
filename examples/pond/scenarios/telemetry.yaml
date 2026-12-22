@@ -1,0 +1,64 @@
+name: Pond telemetry
+scenarios:
+  - name: a reading travels from gateway to Kafka, database and API
+    tags: [smoke]
+    vars: {pond: "pond-${runId}", id: "${uuid}"}
+    steps:
+      - mqtt.publish:
+          topic: ponds/${pond}/telemetry
+          payload: {messageId: "${id}", ts: "${now}", do: 6.2, ph: 7.9, temperature: 29.5, salinity: 15}
+      - kafka.expect:
+          topic: telemetry.accepted
+          match: {messageId: "${id}", pondId: "${pond}", do: 6.2}
+          within: 5s
+      - sql.expect:
+          query: select dissolved_oxygen, ph from reading where message_id = ?
+          params: ["${id}"]
+          rows: 1
+          match: {dissolved_oxygen: 6.2, ph: 7.9}
+          within: 5s
+      - http.request:
+          path: /ponds/${pond}/latest
+          match: {do: 6.2, temperature: {gte: 29, lte: 30}}
+
+  - name: low oxygen raises an alarm
+    tags: [smoke, boundary]
+    data:
+      - {do: 0}
+      - {do: 3.99}
+    vars: {pond: "pond-${runId}"}
+    steps:
+      - mqtt.publish:
+          topic: ponds/${pond}/telemetry
+          payload: {messageId: "${uuid}", ts: "${now}", do: "${do}", ph: 7.9, temperature: 29.5, salinity: 15}
+      - mqtt.expect:
+          topic: ponds/${pond}/alarm
+          match: {type: LOW_OXYGEN, do: "${do}"}
+          within: 3s
+
+  - name: oxygen at or above the limit stays quiet
+    tags: [boundary]
+    data:
+      - {do: 4.0}
+      - {do: 4.01}
+    vars: {pond: "pond-${runId}"}
+    steps:
+      - mqtt.publish: {topic: "ponds/${pond}/telemetry", payload: {messageId: "${uuid}", ts: "${now}", do: "${do}", ph: 7.9, temperature: 29.5, salinity: 15}}
+      # Proves the reading was processed; without this, silence could also mean a dead backend.
+      - kafka.expect: {topic: telemetry.accepted, match: {pondId: "${pond}"}}
+      - mqtt.expectNone: {topic: "ponds/${pond}/alarm", during: 1s}
+
+  - name: an unusable reading is rejected with a reason
+    tags: [negative]
+    data:
+      - {reason: ph is out of range, payload: {messageId: a, ts: "2026-01-01T00:00:00Z", do: 6, ph: 15, temperature: 29, salinity: 15}}
+      - {reason: do is out of range, payload: {messageId: a, ts: "2026-01-01T00:00:00Z", do: -0.1, ph: 8, temperature: 29, salinity: 15}}
+      - {reason: do is not a number, payload: {messageId: a, ts: "2026-01-01T00:00:00Z", do: "6", ph: 8, temperature: 29, salinity: 15}}
+      - {reason: ts is not a timestamp, payload: {messageId: a, ts: yesterday, do: 6, ph: 8, temperature: 29, salinity: 15}}
+      - {reason: messageId is required, payload: {do: 6}}
+      - {reason: invalid json, payload: '{"do": 6'}
+    vars: {pond: "pond-${runId}"}
+    steps:
+      - mqtt.publish: {topic: "ponds/${pond}/telemetry", payload: "${payload}"}
+      - kafka.expect: {topic: telemetry.rejected, match: {pondId: "${pond}", reason: "${reason}"}}
+      - sql.expect: {query: "select 1 from reading where pond_id = ?", params: ["${pond}"], rows: 0}

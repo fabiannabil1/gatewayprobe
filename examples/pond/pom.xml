@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.gatewayprobe</groupId>
+    <artifactId>gatewayprobe-parent</artifactId>
+    <version>0.1.0</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>pond-example</artifactId>
+  <properties>
+    <main.class>pond.PondBackend</main.class>
+    <!-- The scenarios need the compose stack: run with -Dskip.scenarios=false once it is up. -->
+    <skip.scenarios>true</skip.scenarios>
+  </properties>
+  <dependencies>
+    <!-- Pinned: older transitive versions do not find slf4j 2 providers. -->
+    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>${slf4j.version}</version></dependency>
+    <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
+    <dependency><groupId>com.hivemq</groupId><artifactId>hivemq-mqtt-client</artifactId><version>${hivemq.version}</version></dependency>
+    <dependency><groupId>org.apache.kafka</groupId><artifactId>kafka-clients</artifactId><version>${kafka.version}</version></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>${postgresql.version}</version></dependency>
+    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-simple</artifactId><version>${slf4j.version}</version><scope>runtime</scope></dependency>
+    <dependency><groupId>io.github.gatewayprobe</groupId><artifactId>gatewayprobe</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>${junit.version}</version><scope>test</scope></dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin><artifactId>maven-shade-plugin</artifactId></plugin>
+      <plugin><artifactId>maven-surefire-plugin</artifactId><configuration><skipTests>${skip.scenarios}</skipTests></configuration></plugin>
+    </plugins>
+  </build>
+</project>

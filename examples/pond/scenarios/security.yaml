@@ -1,0 +1,17 @@
+name: API security
+scenarios:
+  - name: a wrong token is refused
+    tags: [security]
+    data:
+      - {authorization: Bearer wrong}
+      - {authorization: Basic ZGV2OnRva2Vu}
+    steps:
+      - http.request: {path: /ponds/any/latest, headers: {Authorization: "${authorization}"}, status: 401}
+
+  - name: SQL in the pond id is treated as text
+    tags: [security]
+    steps:
+      # Store a reading first: on an empty table a successful injection would also return 404.
+      - mqtt.publish: {topic: "ponds/pond-${runId}/telemetry", payload: {messageId: "${uuid}", ts: "${now}", do: 6, ph: 8, temperature: 29, salinity: 15}}
+      - kafka.expect: {topic: telemetry.accepted, match: {pondId: "pond-${runId}"}}
+      - http.request: {path: "/ponds/x'%20OR%20'1'='1/latest", status: 404}

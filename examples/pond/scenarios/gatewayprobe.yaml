@@ -1,0 +1,13 @@
+# Every value can come from the environment, so the same scenarios run against any deployment.
+mqtt:
+  url: ${env.MQTT_URL:-mqtt://localhost:21883}
+kafka:
+  bootstrap: ${env.KAFKA_BOOTSTRAP:-localhost:29092}
+http:
+  baseUrl: ${env.API_URL:-http://localhost:28080}
+  headers:
+    Authorization: Bearer ${env.POND_TOKEN:-dev-token}
+sql:
+  url: ${env.DB_URL:-jdbc:postgresql://localhost:25432/pond}
+  user: ${env.DB_USER:-pond}
+  password: ${env.DB_PASSWORD:-pond}

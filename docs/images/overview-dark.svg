@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 330" font-family="Arial, Liberation Sans, Helvetica, sans-serif" role="img" aria-label="gatewayprobe publishes readings to the MQTT broker, then checks MQTT, Kafka, the database and the REST API behind your backend">
+<rect width="1000" height="330" fill="#1b1b1b"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 1L10 5L0 9z" fill="context-stroke"/></marker></defs>
+<rect x="10" y="60" width="180" height="60" fill="#1b1b1b" stroke="#f2f2f2" stroke-width="2"/>
+<text x="100.0" y="96" font-size="18" font-weight="700" fill="#f2f2f2" text-anchor="middle">MQTT broker</text>
+<rect x="270" y="60" width="170" height="60" fill="#1b1b1b" stroke="#f2f2f2" stroke-width="2"/>
+<text x="355.0" y="96" font-size="18" font-weight="700" fill="#f2f2f2" text-anchor="middle">Your backend</text>
+<rect x="510" y="60" width="140" height="60" fill="#1b1b1b" stroke="#f2f2f2" stroke-width="2"/>
+<text x="580.0" y="96" font-size="18" font-weight="700" fill="#f2f2f2" text-anchor="middle">Kafka</text>
+<rect x="680" y="60" width="140" height="60" fill="#1b1b1b" stroke="#f2f2f2" stroke-width="2"/>
+<text x="750.0" y="96" font-size="18" font-weight="700" fill="#f2f2f2" text-anchor="middle">Database</text>
+<rect x="850" y="60" width="140" height="60" fill="#1b1b1b" stroke="#f2f2f2" stroke-width="2"/>
+<text x="920.0" y="96" font-size="18" font-weight="700" fill="#f2f2f2" text-anchor="middle">REST API</text>
+<path d="M191 90H268" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<path d="M355 59V24H920" fill="none" stroke="#f2f2f2" stroke-width="2"/>
+<path d="M580 23V58" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<path d="M750 23V58" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<path d="M920 23V58" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<rect x="10" y="250" width="980" height="64" fill="#f2f2f2"/>
+<text x="30" y="289" font-size="22" font-weight="700" fill="#1b1b1b" text-anchor="start">gatewayprobe</text>
+<text x="970" y="288" font-size="16" font-weight="400" fill="#1b1b1b" text-anchor="end">one scenario, one timeline</text>
+<path d="M60 250V122" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<path d="M130 121V248" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<text x="72" y="190" font-size="15" font-weight="400" fill="#f2f2f2" text-anchor="start">send</text>
+<text x="142" y="190" font-size="15" font-weight="400" fill="#f2f2f2" text-anchor="start">expect alarms</text>
+<path d="M580 121V248" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<text x="568" y="190" font-size="15" font-weight="400" fill="#f2f2f2" text-anchor="end">expect events</text>
+<path d="M750 121V248" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<text x="738" y="190" font-size="15" font-weight="400" fill="#f2f2f2" text-anchor="end">query rows</text>
+<path d="M920 121V248" fill="none" stroke="#f2f2f2" stroke-width="2" marker-end="url(#a)"/>
+<text x="908" y="190" font-size="15" font-weight="400" fill="#f2f2f2" text-anchor="end">call</text>
+</svg>

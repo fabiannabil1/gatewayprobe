@@ -1,0 +1,32 @@
+name: Gateway reliability
+scenarios:
+  - name: a resent message is stored and forwarded once
+    tags: [reliability]
+    vars: {pond: "pond-${runId}", id: "${uuid}", ts: "${now}"}
+    steps:
+      - mqtt.publish:
+          topic: ponds/${pond}/telemetry
+          payload: {messageId: "${id}", ts: "${ts}", do: 6, ph: 8, temperature: 29, salinity: 15}
+          repeat: 3
+      - kafka.expect: {topic: telemetry.accepted, match: {messageId: "${id}"}, count: 1, within: 2s}
+      - sql.expect: {query: "select 1 from reading where pond_id = ?", params: ["${pond}"], rows: 1}
+
+  - name: buffered data arriving late does not replace the latest reading
+    tags: [reliability]
+    vars: {pond: "pond-${runId}", late: "${uuid}"}
+    steps:
+      - mqtt.publish: {topic: "ponds/${pond}/telemetry", payload: {messageId: "${uuid}", ts: "${now}", do: 6.5, ph: 8, temperature: 29, salinity: 15}}
+      - mqtt.publish: {topic: "ponds/${pond}/telemetry", payload: {messageId: "${late}", ts: "${now-1h}", do: 5.1, ph: 8, temperature: 29, salinity: 15}}
+      - kafka.expect: {topic: telemetry.accepted, match: {messageId: "${late}"}}
+      - sql.expect: {query: "select 1 from reading where pond_id = ?", params: ["${pond}"], rows: 2}
+      - http.request: {path: "/ponds/${pond}/latest", match: {do: 6.5}}
+
+  - name: a burst of readings arrives complete
+    tags: [reliability]
+    vars: {pond: "pond-${runId}"}
+    steps:
+      - mqtt.publish:
+          topic: ponds/${pond}/telemetry
+          payload: {messageId: "${pond}-${i}", ts: "${now}", do: 6, ph: 8, temperature: 29, salinity: 15}
+          repeat: 200
+      - sql.expect: {query: "select count(*) as n from reading where pond_id = ?", params: ["${pond}"], match: {n: 200}, within: 10s}
