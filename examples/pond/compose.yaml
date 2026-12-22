@@ -37,19 +37,29 @@ services:
       interval: 2s
       retries: 30
 
-  backend:
-    build: .
-    ports: ["127.0.0.1:28080:8080"]
-    environment:
-      MQTT_HOST: mqtt
-      MQTT_PORT: 1883
-      KAFKA: kafka:9092
-      DB_URL: jdbc:postgresql://postgres:5432/pond
-      POND_FAULT: ${POND_FAULT:-}
+  # The backend reaches the broker and the database through here, so scenarios can break those connections.
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/toxiproxy.json"]
+    volumes: ["./toxiproxy.json:/toxiproxy.json:ro"]
+    ports: ["127.0.0.1:28474:8474"]
     depends_on:
       mqtt: {condition: service_healthy}
-      kafka: {condition: service_healthy}
       postgres: {condition: service_healthy}
+
+  backend:
+    build: .
+    restart: on-failure
+    ports: ["127.0.0.1:28080:8080"]
+    environment:
+      MQTT_HOST: toxiproxy
+      MQTT_PORT: 1883
+      KAFKA: kafka:9092
+      DB_URL: jdbc:postgresql://toxiproxy:5432/pond
+      POND_FAULT: ${POND_FAULT:-}
+    depends_on:
+      toxiproxy: {condition: service_started}
+      kafka: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
       interval: 2s

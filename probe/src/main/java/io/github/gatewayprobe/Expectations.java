@@ -18,6 +18,10 @@ final class Expectations {
     /** Returns one line per mismatch; empty means the document matches. */
     static List<String> mismatches(JsonNode expected, JsonNode actual) {
         List<String> problems = new ArrayList<>();
+        if (!expected.isObject()) {
+            check("$", "eq", expected, actual, problems);
+            return problems;
+        }
         expected.fields().forEachRemaining(e -> {
             JsonNode value = at(actual, e.getKey());
             JsonNode rule = e.getValue();
@@ -32,8 +36,11 @@ final class Expectations {
 
     /** Finds mistakes in the expectation itself, before anything runs. */
     static void validate(JsonNode expected, String where) {
+        if (expected.isValueNode() && !expected.isNull()) {
+            return; // Shorthand for the whole message.
+        }
         if (!expected.isObject() || expected.isEmpty()) {
-            throw new ProbeException(where + ": 'match' must map at least one path to an expected value");
+            throw new ProbeException(where + ": 'match' must be a value, or map at least one path to an expected value");
         }
         for (Map.Entry<String, JsonNode> e : expected.properties()) {
             if (!e.getValue().isObject()) {

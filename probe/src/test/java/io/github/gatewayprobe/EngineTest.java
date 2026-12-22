@@ -40,7 +40,7 @@ class EngineTest {
         Recorder recorder = new Recorder();
         CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS).execute(() -> recorder.add("t", "{\"a\":1}"));
         JsonNode match = yaml("{a: 1}");
-        assertDoesNotThrow(() -> recorder.expectSome(match, Duration.ofSeconds(5)));
+        assertDoesNotThrow(() -> recorder.expectSome(match, Duration.ofSeconds(5), false));
     }
 
     @Test
@@ -48,7 +48,7 @@ class EngineTest {
         Recorder recorder = new Recorder();
         recorder.add("t", "1");
         CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS).execute(() -> recorder.add("t", "1"));
-        assertThrows(ExpectationFailed.class, () -> recorder.expectExactly(1, null, Duration.ofSeconds(5)));
+        assertThrows(ExpectationFailed.class, () -> recorder.expectExactly(1, null, Duration.ofSeconds(5), false));
     }
 
     @Test
@@ -56,7 +56,7 @@ class EngineTest {
         Recorder recorder = new Recorder();
         recorder.add("t", "{\"a\":2}");
         JsonNode match = yaml("{a: 1}");
-        var e = assertThrows(ExpectationFailed.class, () -> recorder.expectSome(match, Duration.ofMillis(20)));
+        var e = assertThrows(ExpectationFailed.class, () -> recorder.expectSome(match, Duration.ofMillis(20), false));
         assertTrue(e.getMessage().contains("a: expected 1 but was 2"), e.getMessage());
     }
 
@@ -132,5 +132,95 @@ class EngineTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void sequenceNeedsTheGivenOrder() throws Exception {
+        Recorder recorder = new Recorder();
+        for (String text : List.of("ON", "PING", "OFF")) {
+            recorder.add("t", text);
+        }
+        assertDoesNotThrow(() -> recorder.expectSequence(yaml("[ON, OFF]"), Duration.ofMillis(20), false));
+        var e = assertThrows(ExpectationFailed.class,
+                () -> recorder.expectSequence(yaml("[OFF, ON]"), Duration.ofMillis(20), false));
+        assertTrue(e.getMessage().contains("Only 1 of 2"), e.getMessage());
+    }
+
+    @Test
+    void freshIgnoresMessagesBeforeTheMark() {
+        Recorder recorder = new Recorder();
+        recorder.add("t", "ON");
+        recorder.mark();
+        assertThrows(ExpectationFailed.class, () -> recorder.expectSome(null, Duration.ofMillis(20), true));
+        recorder.add("t", "ON");
+        assertDoesNotThrow(() -> recorder.expectExactly(1, null, Duration.ofMillis(20), true));
+    }
+
+    private interface Check {
+        void with(java.nio.file.Path dir, List<String> requests) throws Exception;
+    }
+
+    /** A server that sets a secure cookie on /login and answers 200 on / only when the cookie comes back. */
+    private static void withServer(java.nio.file.Path dir, Check check) throws Exception {
+        List<String> requests = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            requests.add(path);
+            boolean known = String.valueOf(exchange.getRequestHeaders().getFirst("Cookie")).contains("s=1");
+            if (path.equals("/login")) {
+                exchange.getResponseHeaders().set("Set-Cookie", "s=1; Path=/; Secure; HttpOnly");
+            }
+            exchange.sendResponseHeaders(path.equals("/") && !known ? 401 : 200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            java.nio.file.Files.writeString(dir.resolve("gatewayprobe.yaml"),
+                    "http: {baseUrl: 'http://127.0.0.1:" + server.getAddress().getPort() + "'}");
+            check.with(dir, requests);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void cookiesLastForOneScenarioAndCleanupAlwaysRuns(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp)
+            throws Exception {
+        withServer(temp, (dir, requests) -> {
+            java.nio.file.Files.writeString(dir.resolve("a.yaml"), """
+                    before: [&login {http.request: {path: /login}}]
+                    after: [{http.request: {path: /all-done}}]
+                    scenarios:
+                      - {name: cookie, steps: [{http.request: {path: /}}]}
+                      - name: fails
+                        steps: [{http.request: {path: /, status: 500}}, {http.request: {path: /never}}]
+                        after: [{http.request: {path: /broken, status: 418}}, {http.request: {path: /own}}]
+                    """);
+            Suite suite = Suite.load(dir);
+            Runner runner = new Runner(suite);
+            assertEquals(Runner.Status.PASSED, runner.run(suite.scenarios().get(0)).status());
+            requests.clear();
+            var failed = runner.run(suite.scenarios().get(1));
+            assertEquals(Runner.Status.FAILED, failed.status());
+            assertTrue(failed.message().startsWith("Step 2"), failed.message());
+            assertEquals(List.of("/login", "/", "/broken", "/own", "/all-done"), requests);
+        });
+    }
+
+    @Test
+    void javaApiRunsStepsAndReports(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        withServer(temp, (dir, requests) -> {
+            try (Probe probe = Probe.open(dir.resolve("gatewayprobe.yaml"))) {
+                probe.note("click Login").run("http.request", Map.of("path", "/login"));
+                assertEquals(Runner.Status.PASSED, probe.result("ui", "login").status());
+                assertThrows(ExpectationFailed.class,
+                        () -> probe.run("http.request", Map.of("path", "/", "status", 404)));
+                var result = probe.result("ui", "login");
+                assertEquals(Runner.Status.FAILED, result.status());
+                assertTrue(HtmlReport.render(List.of(result)).contains("click Login"));
+                assertThrows(ProbeException.class, () -> probe.run("mqtt.publish", Map.of("topic", "t")));
+            }
+        });
     }
 }

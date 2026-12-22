@@ -46,18 +46,37 @@ Each step has exactly one action:
 
 | Action | Required | Optional |
 |---|---|---|
-| `mqtt.publish` | topic, payload | qos, retain, repeat, interval |
-| `mqtt.expect` | topic | match, within, count, retained |
-| `mqtt.expectNone` | topic | match, during, retained |
+| `mqtt.publish` | topic, payload | qos, retain, repeat, interval, as, clients |
+| `mqtt.expect` | topic | match, sequence, within, count, fresh, retained |
+| `mqtt.expectNone` | topic | match, during, fresh, retained |
+| `device.connect` | id | will, username, password, refused |
+| `device.drop` | id | |
+| `device.disconnect` | id | |
 | `kafka.publish` | topic, payload | key |
-| `kafka.expect` | topic | match, within, count |
-| `kafka.expectNone` | topic | match, during |
+| `kafka.expect` | topic | match, sequence, within, count, fresh |
+| `kafka.expectNone` | topic | match, during, fresh |
+| `serial.write` | text | |
+| `serial.expect` | | match, sequence, within, count, fresh |
+| `serial.expectNone` | | match, during, fresh |
+| `net.cut` | proxy | |
+| `net.hang` | proxy | |
+| `net.slow` | proxy, latency | jitter |
+| `net.restore` | | |
 | `http.request` | path | method, headers, body, status, match, within, save |
 | `sql.expect` | query | params, rows, match, within |
+| `sql.execute` | query | params |
 | `wait` | a duration | |
 
 - `match` keys are dotted paths: `sensors.0.value`; `$` is the whole document. For SQL it checks the first row by column name.
 - Operators: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `matches`, `exists`, `type`.
+- `match: ON` is short for `match: {$: ON}`, the whole message.
+- Without `fresh`, an expectation accepts any message since the scenario started. With `fresh: true` it only accepts messages since the last step that was not an expectation. Use it when the same message can occur more than once.
+- `sequence: [ON, OFF]` requires that order; other messages may come in between. In Kafka, order only holds within one partition.
+- `clients: 100` publishes from 100 connections at once; `${client}` counts from 1.
+- `device.connect` adds a virtual device with an optional `will: {topic, payload, retain}`. `device.drop` loses its connection, so the broker sends the will. Publish as it with `as: ID`. `refused: true` expects the broker to reject the login.
+- `net.*` needs Toxiproxy between the parts of the system. `cut` closes connections, `hang` lets nothing through, `slow` adds latency. All of it is undone after the scenario, but restore it in the scenario and prove recovery.
+- `before` in a file runs before each of its scenarios. `after`, in a file or scenario, always runs, also after a failure. Clean up there with `sql.execute`, limited to the ids of this run.
+- Cookies from `http.request` are kept within a scenario, so a login step is enough.
 - Durations: `250ms`, `5s`, `2m`, `1h`.
 - Variables: `${runId}`, `${uuid}`, `${i}`, `${now}`, `${now-1h}`, `${env.NAME:-default}`, plus `vars` and `data`.
 - `"${x}"` alone keeps the type of x, so numbers stay numbers.
@@ -69,4 +88,4 @@ Each step has exactly one action:
 
 ## What to cover
 
-For a new message type: the normal path through every system, each limit just below, at and just above, a missing field, a wrong type, broken JSON, a repeated message, and data that arrives late. For an endpoint: a wrong token, and quotes in identifiers.
+For a new message type: the normal path through every system, each limit just below, at and just above, a missing field, a wrong type, broken JSON, a repeated message, and data that arrives late. For a system with gateways: a gateway that drops, a broker or database that is away for a while, and what happens to readings sent meanwhile. For an endpoint: a wrong token, and quotes in identifiers.

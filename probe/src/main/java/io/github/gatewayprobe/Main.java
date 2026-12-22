@@ -11,7 +11,7 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
 /** Exit codes: 0 all passed, 1 a scenario failed, 2 the suite or environment is unusable. */
-@Command(name = "gatewayprobe", version = "gatewayprobe 0.1.0", mixinStandardHelpOptions = true,
+@Command(name = "gatewayprobe", version = "gatewayprobe 0.2.0", mixinStandardHelpOptions = true,
         description = "End-to-end tests for IoT pipelines: MQTT, Kafka, HTTP and SQL.",
         subcommands = {Main.Run.class, Main.Validate.class, Main.PrintSchema.class, Main.Guide.class})
 public final class Main {

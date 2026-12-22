@@ -43,6 +43,11 @@ class SuiteTest {
         "{mqtt.expect: {topic: t, whitin: 5s}}",
         "{mqtt.expect: {topic: t, within: 5 sec}}",
         "{mqtt.expect: {topic: t, match: {a: {bigger: 1}}}}",
+        "{mqtt.expect: {topic: t, sequence: [a]}}",
+        "{mqtt.expect: {topic: t, sequence: [a, b], count: 2}}",
+        "{mqtt.publish: {topic: t, payload: a, clients: 2, as: d}}",
+        "{device.connect: {id: d, will: {payload: x}}}",
+        "{net.cut: {proxy: p}}",
         "{sql.expect: {query: select 1}}",
         "{wait: soon}",
         ""

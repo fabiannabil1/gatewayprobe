@@ -73,6 +73,10 @@ final class KafkaLink implements AutoCloseable {
         return recorders.get(topic);
     }
 
+    java.util.Collection<Recorder> recorders() {
+        return recorders.values();
+    }
+
     void publish(String topic, String key, String payload) {
         try {
             if (producer == null) {

@@ -15,6 +15,10 @@ final class HtmlReport {
     private static final Map<String, String> LANES = new LinkedHashMap<>();
 
     static {
+        LANES.put("test", "Test");
+        LANES.put("network", "Network");
+        LANES.put("device", "Device");
+        LANES.put("serial", "Serial");
         LANES.put("mqtt", "MQTT");
         LANES.put("kafka", "Kafka");
         LANES.put("sql", "SQL");
@@ -135,7 +139,12 @@ final class HtmlReport {
             }
             long sent = events.stream().filter(e -> e.direction().equals("sent")).count();
             long other = events.size() - sent;
-            String noun = lane.equals("sql") ? " checked" : lane.equals("http") ? " answered" : " received";
+            String noun = switch (lane) {
+                case "sql" -> " checked";
+                case "http" -> " answered";
+                case "test", "network", "device" -> events.size() == 1 ? " event" : " events";
+                default -> " received";
+            };
             out.append("</div><small>").append(sent > 0 ? sent + " sent" : "")
                     .append(sent > 0 && other > 0 ? ", " : "").append(other > 0 ? other + noun : "")
                     .append("</small></div>");

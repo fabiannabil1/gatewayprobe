@@ -11,6 +11,19 @@ final class Schema {
 
     private static final Map<String, Arg> ARGS = Map.ofEntries(
             Map.entry("topic", new Arg("string", "Topic. mqtt.expect and mqtt.expectNone accept the wildcards + and #.")),
+            Map.entry("sequence", new Arg("sequence", "Matches that must arrive in this order; others may come between.")),
+            Map.entry("fresh", new Arg("boolean", "Only accept messages since the last step that was not an expectation.")),
+            Map.entry("as", new Arg("string", "Publish as this connected device.")),
+            Map.entry("clients", new Arg("integer", "Publish from this many connections at once; ${client} counts from 1.")),
+            Map.entry("id", new Arg("string", "MQTT client id of the virtual device.")),
+            Map.entry("will", new Arg("object", "Last will: topic, payload, retain.")),
+            Map.entry("username", new Arg("string", "MQTT user, instead of the one in the connection.")),
+            Map.entry("password", new Arg("string", "MQTT password for username.")),
+            Map.entry("refused", new Arg("boolean", "Expect the broker to refuse this device.")),
+            Map.entry("text", new Arg("string", "One line to send.")),
+            Map.entry("proxy", new Arg("string", "Name of the Toxiproxy proxy.")),
+            Map.entry("latency", new Arg("duration", "Added delay in each direction.")),
+            Map.entry("jitter", new Arg("duration", "Random variation of the delay.")),
             Map.entry("payload", new Arg("any", "A mapping is sent as JSON. Text is sent exactly as written.")),
             Map.entry("qos", new Arg("integer", "MQTT quality of service: 0, 1 (default) or 2.")),
             Map.entry("retain", new Arg("boolean", "Ask the broker to keep the message.")),
@@ -29,7 +42,7 @@ final class Schema {
             Map.entry("body", new Arg("any", "Request body. A mapping is sent as JSON.")),
             Map.entry("status", new Arg("integer", "Expected status code. Default 200.")),
             Map.entry("save", new Arg("object", "Variable name to response path, for later steps.")),
-            Map.entry("query", new Arg("string", "One SELECT statement; use ? for parameters.")),
+            Map.entry("query", new Arg("string", "One SQL statement; use ? for parameters.")),
             Map.entry("params", new Arg("array", "Values for the ? placeholders, in order.")),
             Map.entry("rows", new Arg("integer", "Exact number of rows.")));
 
@@ -51,11 +64,19 @@ final class Schema {
         fields.putObject("data").put("type", "array").put("minItems", 1)
                 .put("description", "Runs the scenario once per row; each key becomes a variable.")
                 .putObject("items").put("type", "object");
-        ArrayNode steps = fields.putObject("steps").put("type", "array").put("minItems", 1)
+        properties.putObject("before").put("$ref", "#/$defs/steps")
+                .put("description", "Steps to run before each scenario in this file.");
+        for (ObjectNode target : new ObjectNode[] {properties, fields}) {
+            target.putObject("after").put("$ref", "#/$defs/steps")
+                    .put("description", "Cleanup steps. They run even when the scenario failed.");
+        }
+        fields.putObject("steps").put("$ref", "#/$defs/steps");
+        ObjectNode definitions = root.putObject("$defs");
+        ArrayNode steps = definitions.putObject("steps").put("type", "array").put("minItems", 1)
                 .putObject("items").putArray("oneOf");
         new TreeMap<>(Suite.ACTIONS).forEach((name, action) -> steps.add(step(name, action)));
 
-        ObjectNode operators = root.putObject("$defs").putObject("operators").put("type", "object")
+        ObjectNode operators = definitions.putObject("operators").put("type", "object")
                 .put("minProperties", 1).put("additionalProperties", false).putObject("properties");
         Expectations.OPERATORS.forEach(operators::putObject);
         return root;
@@ -84,8 +105,13 @@ final class Schema {
         switch (type) {
             case "any" -> { }
             case "duration" -> node.put("type", "string").put("pattern", "^\\d+(ms|s|m|h|d)$");
+            case "sequence" -> {
+                node.put("type", "array").put("minItems", 2);
+                type(node.putObject("items"), "match");
+            }
             case "match" -> {
-                node.put("type", "object").put("minProperties", 1);
+                node.putArray("type").add("object").add("string").add("number").add("boolean");
+                node.put("minProperties", 1);
                 ObjectNode value = node.putObject("additionalProperties");
                 value.putObject("if").put("type", "object");
                 value.putObject("then").put("$ref", "#/$defs/operators");

@@ -37,7 +37,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
  * A deliberately small shrimp pond backend for gatewayprobe to test. It is a test subject, not a reference design:
  * for example, the database write and the Kafka message are not atomic.
  *
- * <p>Set POND_FAULT to dedupe, boundary, validation or late to plant a bug that the scenarios should catch.
+ * <p>Set POND_FAULT to dedupe, boundary, validation, late or outage to plant a bug that the scenarios should catch.
  */
 public final class PondBackend {
     private static final BigDecimal LOW_OXYGEN = new BigDecimal("4.0");
@@ -48,7 +48,7 @@ public final class PondBackend {
     private final ObjectMapper json = new ObjectMapper();
     private final String fault = env("POND_FAULT", "");
     private final String token = env("POND_TOKEN", "dev-token");
-    private final Connection db;
+    private Connection db;
     private final KafkaProducer<String, String> kafka;
     private final Mqtt3AsyncClient mqtt;
 
@@ -57,7 +57,7 @@ public final class PondBackend {
     }
 
     private PondBackend() throws Exception {
-        db = DriverManager.getConnection(env("DB_URL", "jdbc:postgresql://localhost:25432/pond"), "pond", "pond");
+        db = connect();
         try (var s = db.createStatement()) {
             s.execute("create table if not exists reading (message_id text primary key, pond_id text not null, "
                     + "measured_at timestamptz not null, dissolved_oxygen numeric not null, ph numeric not null, "
@@ -76,18 +76,44 @@ public final class PondBackend {
                 .automaticReconnectWithDefaultConfig().buildAsync();
     }
 
+    /** Short timeouts, so that a database that stops answering is noticed. */
+    private static Connection connect() throws SQLException {
+        Properties props = new Properties();
+        props.putAll(Map.of("user", "pond", "password", "pond", "connectTimeout", "2", "socketTimeout", "3"));
+        return DriverManager.getConnection(env("DB_URL", "jdbc:postgresql://localhost:25432/pond"), props);
+    }
+
     private void start() throws Exception {
         ExecutorService worker = Executors.newSingleThreadExecutor();
         mqtt.connectWith().cleanSession(false).send().get();
         mqtt.subscribeWith().topicFilter("ponds/+/telemetry").qos(MqttQos.AT_LEAST_ONCE)
-                .callback(this::receive).executor(worker).send().get();
+                .callback(this::receive).executor(worker).manualAcknowledgement(true).send().get();
+        mqtt.subscribeWith().topicFilter("ponds/+/status").qos(MqttQos.AT_LEAST_ONCE)
+                .callback(this::gatewayStatus).send().get();
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
         server.createContext("/", this::serve);
         server.start();
         System.out.println("Pond backend ready" + (fault.isEmpty() ? "" : " with planted fault: " + fault));
     }
 
+    /** Acknowledges a reading only after it is stored, so the broker keeps it while the database is away. */
     private void receive(Mqtt3Publish message) {
+        while (true) {
+            try {
+                process(message);
+                message.acknowledge();
+                return;
+            } catch (SQLException e) {
+                System.err.println("Database unavailable: " + e.getMessage());
+                if (!reconnect() && fault.equals("outage")) {
+                    message.acknowledge();
+                    return;
+                }
+            }
+        }
+    }
+
+    private void process(Mqtt3Publish message) throws SQLException {
         String pond = message.getTopic().getLevels().get(1);
         String text = new String(message.getPayloadAsBytes(), StandardCharsets.UTF_8);
         try {
@@ -100,9 +126,37 @@ public final class PondBackend {
             }
         } catch (JsonProcessingException e) {
             reject(pond, "invalid json", text);
-        } catch (SQLException e) {
-            e.printStackTrace();
         }
+    }
+
+    private synchronized boolean reconnect() {
+        try {
+            Thread.sleep(300);
+            db.close();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (SQLException e) {
+            // It was broken already.
+        }
+        try {
+            db = connect();
+            return true;
+        } catch (SQLException e) {
+            System.err.println("Still unavailable: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private void gatewayStatus(Mqtt3Publish message) {
+        if (!message.isRetain() && new String(message.getPayloadAsBytes(), StandardCharsets.UTF_8).equals("offline")) {
+            String pond = message.getTopic().getLevels().get(1);
+            alarm(pond, json.createObjectNode().put("type", "GATEWAY_OFFLINE").put("pondId", pond));
+        }
+    }
+
+    private void alarm(String pond, ObjectNode alarm) {
+        mqtt.publishWith().topic("ponds/" + pond + "/alarm").qos(MqttQos.AT_LEAST_ONCE)
+                .payload(alarm.toString().getBytes(StandardCharsets.UTF_8)).send();
     }
 
     private String problem(JsonNode reading) {
@@ -152,8 +206,7 @@ public final class PondBackend {
         if (comparison < 0 || (comparison == 0 && fault.equals("boundary"))) {
             ObjectNode alarm = json.createObjectNode().put("type", "LOW_OXYGEN").put("pondId", pond);
             alarm.set("do", reading.get("do"));
-            mqtt.publishWith().topic("ponds/" + pond + "/alarm").qos(MqttQos.AT_LEAST_ONCE)
-                    .payload(alarm.toString().getBytes(StandardCharsets.UTF_8)).send();
+            alarm(pond, alarm);
         }
     }
 
@@ -167,17 +220,25 @@ public final class PondBackend {
             String[] path = http.getRequestURI().getPath().split("/");
             if (path.length == 2 && path[1].equals("health")) {
                 reply(http, 200, json.createObjectNode().put("status", "UP"));
-            } else if (!("Bearer " + token).equals(http.getRequestHeaders().getFirst("Authorization"))) {
+            } else if (!authorized(http)) {
                 reply(http, 401, json.createObjectNode().put("error", "unauthorized"));
+            } else if (path.length == 2 && path[1].equals("login")
+                    && token.equals(json.readTree(http.getRequestBody()).path("password").asText())) {
+                http.getResponseHeaders().set("Set-Cookie", "session=" + token + "; Path=/; HttpOnly; Secure");
+                reply(http, 200, json.createObjectNode().put("ok", true));
             } else if (path.length == 4 && path[1].equals("ponds") && path[3].equals("latest")) {
-                ObjectNode latest = latest(path[2]);
+                ObjectNode latest;
+                try {
+                    latest = latest(path[2]);
+                } catch (SQLException e) {
+                    reply(http, 503, json.createObjectNode().put("error", "database unavailable"));
+                    return;
+                }
                 reply(http, latest == null ? 404 : 200,
                         latest == null ? json.createObjectNode().put("error", "no readings") : latest);
             } else {
                 reply(http, 404, json.createObjectNode().put("error", "not found"));
             }
-        } catch (SQLException e) {
-            e.printStackTrace();
         }
     }
 
@@ -196,6 +257,12 @@ public final class PondBackend {
                         .put("salinity", r.getBigDecimal("salinity"));
             }
         }
+    }
+
+    private boolean authorized(HttpExchange http) {
+        String cookies = http.getRequestHeaders().getFirst("Cookie");
+        return ("Bearer " + token).equals(http.getRequestHeaders().getFirst("Authorization"))
+                || (cookies != null && List.of(cookies.split("; ?")).contains("session=" + token));
     }
 
     private void reply(HttpExchange http, int status, ObjectNode body) throws IOException {

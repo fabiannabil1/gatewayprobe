@@ -1,0 +1,32 @@
+name: Gateways
+before:
+  # Every scenario starts with a gateway that is online.
+  - device.connect:
+      id: gateway-${runId}
+      will: {topic: "ponds/pond-${runId}/status", payload: offline}
+  - mqtt.publish: {as: "gateway-${runId}", topic: "ponds/pond-${runId}/status", payload: online}
+after:
+  - sql.execute: {query: "delete from reading where pond_id = ?", params: ["pond-${runId}"]}
+scenarios:
+  - name: a gateway that loses its connection raises an alarm
+    tags: [gateway]
+    steps:
+      - device.drop: {id: "gateway-${runId}"}
+      - mqtt.expect: {topic: "ponds/pond-${runId}/status", sequence: [online, offline]}
+      - mqtt.expect: {topic: "ponds/pond-${runId}/alarm", match: {type: GATEWAY_OFFLINE}}
+
+  - name: a gateway that signs off normally raises no alarm
+    tags: [gateway]
+    steps:
+      - device.disconnect: {id: "gateway-${runId}"}
+      - mqtt.expectNone: {topic: "ponds/pond-${runId}/alarm", during: 1s}
+
+  - name: 100 gateways report at the same time
+    tags: [gateway]
+    steps:
+      - mqtt.publish:
+          topic: ponds/pond-${runId}/telemetry
+          payload: {messageId: "${runId}-${client}-${i}", ts: "${now}", do: 6, ph: 8, temperature: 29, salinity: 15}
+          clients: 100
+          repeat: 5
+      - sql.expect: {query: "select count(*) as n from reading where pond_id = ?", params: ["pond-${runId}"], match: {n: 500}, within: 20s}

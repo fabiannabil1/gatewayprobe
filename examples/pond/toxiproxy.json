@@ -1,0 +1,4 @@
+[
+  {"name": "mqtt", "listen": "0.0.0.0:1883", "upstream": "mqtt:1883", "enabled": true},
+  {"name": "database", "listen": "0.0.0.0:5432", "upstream": "postgres:5432", "enabled": true}
+]

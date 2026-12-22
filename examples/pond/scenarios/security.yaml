@@ -8,6 +8,14 @@ scenarios:
     steps:
       - http.request: {path: /ponds/any/latest, headers: {Authorization: "${authorization}"}, status: 401}
 
+  - name: the login cookie gives access to the API
+    tags: [security]
+    steps:
+      - http.request: {path: /ponds/any/latest, headers: {Authorization: ""}, status: 401}
+      - http.request: {path: /login, method: POST, body: {password: "${env.POND_TOKEN:-dev-token}"}}
+      # 404: allowed in, but this pond has no readings.
+      - http.request: {path: /ponds/any/latest, headers: {Authorization: ""}, status: 404}
+
   - name: SQL in the pond id is treated as text
     tags: [security]
     steps:

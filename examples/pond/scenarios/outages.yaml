@@ -1,0 +1,50 @@
+name: Outages
+scenarios:
+  - name: readings sent while the database is down are stored afterwards
+    tags: [outage]
+    vars: {pond: "pond-${runId}"}
+    steps:
+      - net.cut: {proxy: database}
+      - mqtt.publish: &readings
+          topic: ponds/${pond}/telemetry
+          payload: {messageId: "${pond}-${i}", ts: "${now}", do: 6, ph: 8, temperature: 29, salinity: 15}
+          repeat: 5
+      - kafka.expectNone: {topic: telemetry.accepted, match: {pondId: "${pond}"}, during: 1s}
+      - net.restore: {}
+      - kafka.expect:
+          topic: telemetry.accepted
+          sequence:
+            - {messageId: "${pond}-1"}
+            - {messageId: "${pond}-2"}
+            - {messageId: "${pond}-3"}
+            - {messageId: "${pond}-4"}
+            - {messageId: "${pond}-5"}
+          within: 15s
+      - sql.expect: {query: "select count(*) as n from reading where pond_id = ?", params: ["${pond}"], match: {n: 5}}
+
+  - name: readings sent while the backend is cut off from the broker arrive once it is back
+    tags: [outage]
+    vars: {pond: "pond-${runId}"}
+    steps:
+      - net.cut: {proxy: mqtt}
+      - mqtt.publish: *readings
+      - net.restore: {}
+      - sql.expect: {query: "select count(*) as n from reading where pond_id = ?", params: ["${pond}"], match: {n: 5}, within: 25s}
+
+  - name: a slow database delays readings but loses none
+    tags: [outage]
+    vars: {pond: "pond-${runId}"}
+    steps:
+      - net.slow: {proxy: database, latency: 300ms}
+      - mqtt.publish: *readings
+      - kafka.expect: {topic: telemetry.accepted, match: {pondId: "${pond}"}, count: 5, within: 6s}
+
+  - name: readings survive a database that stops answering
+    tags: [outage]
+    vars: {pond: "pond-${runId}"}
+    steps:
+      - net.hang: {proxy: database}
+      - mqtt.publish: *readings
+      - kafka.expectNone: {topic: telemetry.accepted, match: {pondId: "${pond}"}, during: 2s}
+      - net.restore: {}
+      - sql.expect: {query: "select count(*) as n from reading where pond_id = ?", params: ["${pond}"], match: {n: 5}, within: 25s}

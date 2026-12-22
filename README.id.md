@@ -1,6 +1,6 @@
 # gatewayprobe
 
-Alat uji end-to-end untuk sistem IoT, ditulis dalam YAML. Satu skenario bisa mengirim data sensor lewat MQTT, lalu memeriksa hasilnya di Kafka, database, dan REST API.
+Alat uji end-to-end untuk sistem IoT, ditulis dalam YAML. Satu skenario bisa mengirim data sensor lewat MQTT, lalu memeriksa hasilnya di Kafka, database, dan REST API. Alat ini juga bisa memutus jaringan, menjatuhkan gateway, atau menjalankan seratus gateway sekaligus, lalu memastikan tidak ada data yang hilang.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.svg">
@@ -16,7 +16,7 @@ Kalau skenario gagal, laporannya menampilkan semua pesan yang dikirim dan diteri
 
 Gambar di atas dari pengujian sungguhan dengan bug yang sengaja dipasang. Data lama dari gateway datang terlambat. Kedua data sampai ke Kafka dan database, tetapi API menampilkan data lama (5.1) sebagai yang terbaru, padahal seharusnya 6.5. Jadi bug-nya ada di API.
 
-Status: versi 0.1, masih awal. Format YAML-nya masih bisa berubah.
+Status: versi 0.2, masih awal. Format YAML-nya masih bisa berubah.
 
 ## Mencoba
 
@@ -27,12 +27,12 @@ git clone https://github.com/fabiannabil1/gatewayprobe.git
 cd gatewayprobe
 ./mvnw package
 docker compose -f examples/pond/compose.yaml up -d --build --wait
-java -jar probe/target/gatewayprobe-0.1.0-all.jar run examples/pond/scenarios
+java -jar probe/target/gatewayprobe-0.2.0-all.jar run examples/pond/scenarios
 ```
 
 Buka `gatewayprobe-report/report.html` untuk melihat hasilnya.
 
-Untuk melihat alat ini menangkap bug, nyalakan salah satu bug yang sudah disiapkan (`dedupe`, `boundary`, `validation`, atau `late`), lalu jalankan lagi skenarionya:
+Untuk melihat alat ini menangkap bug, nyalakan salah satu bug yang sudah disiapkan (`dedupe`, `boundary`, `validation`, `late`, atau `outage`), lalu jalankan lagi skenarionya:
 
 ```sh
 POND_FAULT=dedupe docker compose -f examples/pond/compose.yaml up -d --wait
@@ -46,7 +46,7 @@ Agen AI yang bisa menjalankan perintah, misalnya Claude Code, bisa menulis dan m
 
 ```md
 Integration tests use gatewayprobe. Before writing or running them, read the output of
-`java -jar gatewayprobe-0.1.0-all.jar guide`. Scenarios are in `scenarios/`. Run them only against the local test stack.
+`java -jar gatewayprobe-0.2.0-all.jar guide`. Scenarios are in `scenarios/`. Run them only against the local test stack.
 ```
 
 Lalu minta, misalnya, "buat test untuk alarm salinitas, termasuk nilai batasnya". Agen membaca `guide`, memeriksa tulisannya dengan `validate --json`, lalu membaca hasil `run --json`. Alat ini sendiri tidak memanggil layanan AI dan tidak butuh API key. Tetap periksa skenario buatan AI sebelum dipakai.

@@ -11,3 +11,5 @@ sql:
   url: ${env.DB_URL:-jdbc:postgresql://localhost:25432/pond}
   user: ${env.DB_USER:-pond}
   password: ${env.DB_PASSWORD:-pond}
+net:
+  url: ${env.TOXIPROXY_URL:-http://localhost:28474}
