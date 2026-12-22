@@ -33,7 +33,9 @@ public final class Runner {
     private static final long RETRY_MILLIS = 100;
 
     private final JsonNode config;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    // HTTP/1.1 only: by default Java asks plain HTTP servers to upgrade to HTTP/2, and some, such as Next.js, never reply.
+    private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(10)).build();
 
     public Runner(Suite suite) {
         this.config = suite.config();

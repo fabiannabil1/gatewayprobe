@@ -112,4 +112,25 @@ class EngineTest {
         assertEquals("sent", json.at("/scenarios/1/timeline/0/direction").asText());
         assertEquals("bad", json.at("/scenarios/1/message").asText());
     }
+
+    @Test
+    void httpRequestsDoNotAskForAnUpgrade(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(exchange.getRequestHeaders().containsKey("Upgrade") ? 500 : 200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            java.nio.file.Files.writeString(dir.resolve("gatewayprobe.yaml"),
+                    "http: {baseUrl: 'http://127.0.0.1:" + server.getAddress().getPort() + "'}");
+            java.nio.file.Files.writeString(dir.resolve("a.yaml"),
+                    "scenarios: [{name: n, steps: [{http.request: {path: /}}]}]");
+            Suite suite = Suite.load(dir);
+            var result = new Runner(suite).run(suite.scenarios().get(0));
+            assertEquals(Runner.Status.PASSED, result.status(), result.message());
+        } finally {
+            server.stop(0);
+        }
+    }
 }
